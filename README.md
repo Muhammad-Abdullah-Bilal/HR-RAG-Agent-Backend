@@ -11,8 +11,17 @@ FastAPI backend service powering the **ABC Solutions HR RAG Agent**, built with 
 - **ChatGroq (`llama-3.3-70b-versatile`)**: High-performance LLM for classification and response synthesis.
 - **HuggingFace Embeddings (`sentence-transformers/all-MiniLM-L6-v2`)**: Local, CPU-based embeddings (zero API key needed).
 - **FAISS (`faiss-cpu`)**: Local vector database supporting metadata filtering.
-- **PostgreSQL (`langgraph-checkpoint-postgres` + `psycopg-pool`)**: Short-term conversation memory and session state management.
+- **PostgreSQL (`langgraph-checkpoint-postgres` + `psycopg-pool`)**: Short-term conversation memory, thread listing, and session history retrieval.
 - **ReportLab & PyPDF**: PDF document generation and document ingestion.
+
+---
+
+## 🔌 API Endpoints
+
+- `GET /api/departments` - Returns supported departments and policy descriptions.
+- `POST /api/chat` - Runs the LangGraph hybrid RAG agent for a query with optional `department` filter and `thread_id`.
+- `GET /api/threads` - Lists saved conversation sessions from PostgreSQL checkpoints (with title, message count, and department).
+- `GET /api/history/{thread_id}` - Restores full message history, retrieved document chunks, and department metadata for a thread.
 
 ---
 

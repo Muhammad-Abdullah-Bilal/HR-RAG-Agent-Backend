@@ -41,6 +41,7 @@ llm = ChatGroq(
 # Initialize Postgres Checkpointer for Short-Term Memory
 postgres_url = os.getenv("POSTGRES_URL")
 checkpointer = None
+pool = None
 
 if postgres_url:
     try:
@@ -284,3 +285,94 @@ def run_agent(query: str, selected_department: str = "Auto", thread_id: str = "d
         "classified_department": result["classified_department"],
         "retrieved_docs": result["retrieved_docs"]
     }
+
+def get_threads_list(limit: int = 40) -> List[Dict[str, Any]]:
+    """
+    Retrieves all past conversation threads from PostgreSQL checkpointer.
+    """
+    threads = []
+    if pool is None:
+        return threads
+
+    try:
+        with pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT thread_id, max(checkpoint_id) as latest
+                    FROM checkpoints
+                    GROUP BY thread_id
+                    ORDER BY latest DESC
+                    LIMIT %s
+                """, (limit,))
+                rows = cur.fetchall()
+
+                for row in rows:
+                    t_id = row[0]
+                    try:
+                        state = graph.get_state({"configurable": {"thread_id": t_id}})
+                        msgs = state.values.get("messages", []) if state else []
+                        if not msgs:
+                            continue
+
+                        # Extract title from the first human message
+                        title = "Conversation"
+                        for m in msgs:
+                            if isinstance(m, HumanMessage):
+                                title = m.content[:45] + ("..." if len(m.content) > 45 else "")
+                                break
+
+                        dept = state.values.get("classified_department", "Auto") if state else "Auto"
+                        threads.append({
+                            "thread_id": t_id,
+                            "title": title,
+                            "message_count": len(msgs),
+                            "department": dept
+                        })
+                    except Exception as err:
+                        print(f"Error fetching state for thread {t_id}: {err}")
+                        continue
+    except Exception as e:
+        print(f"Error listing threads from PostgreSQL: {e}")
+
+    return threads
+
+def get_thread_history(thread_id: str) -> Dict[str, Any]:
+    """
+    Retrieves the complete message history and context for a specific thread_id.
+    """
+    try:
+        state = graph.get_state({"configurable": {"thread_id": thread_id}})
+        if not state or not state.values:
+            return {
+                "thread_id": thread_id,
+                "messages": [],
+                "retrieved_docs": [],
+                "classified_department": "None",
+                "selected_department": "Auto"
+            }
+
+        msgs = state.values.get("messages", [])
+        formatted_msgs = []
+        for m in msgs:
+            role = "user" if isinstance(m, HumanMessage) else "assistant"
+            formatted_msgs.append({
+                "role": role,
+                "content": m.content
+            })
+
+        return {
+            "thread_id": thread_id,
+            "messages": formatted_msgs,
+            "retrieved_docs": state.values.get("retrieved_docs", []),
+            "classified_department": state.values.get("classified_department", "None"),
+            "selected_department": state.values.get("selected_department", "Auto")
+        }
+    except Exception as e:
+        print(f"Error getting thread history for {thread_id}: {e}")
+        return {
+            "thread_id": thread_id,
+            "messages": [],
+            "retrieved_docs": [],
+            "classified_department": "None",
+            "selected_department": "Auto"
+        }

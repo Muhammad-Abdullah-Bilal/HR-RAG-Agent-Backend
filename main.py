@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from langchain_core.messages import HumanMessage, AIMessage
-from agent import run_agent, DEPARTMENTS
+from agent import run_agent, DEPARTMENTS, get_threads_list, get_thread_history
 
 app = FastAPI(title="ABC Solutions HR RAG Agent API")
 
@@ -80,6 +80,22 @@ def chat_endpoint(request: ChatRequest):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+
+@app.get("/api/threads")
+def list_threads():
+    try:
+        threads = get_threads_list()
+        return {"threads": threads}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch threads: {str(e)}")
+
+@app.get("/api/history/{thread_id}")
+def get_history(thread_id: str):
+    try:
+        history = get_thread_history(thread_id)
+        return history
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch history for thread {thread_id}: {str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
